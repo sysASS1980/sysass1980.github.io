@@ -156,6 +156,8 @@ document.addEventListener('DOMContentLoaded',function(){
 
     setBusy(true);
     ok.style.display='none';
+    var ctrl=window.AbortController?new AbortController():null;
+    var timer=setTimeout(function(){if(ctrl){try{ctrl.abort();}catch(err){}}},12000);
     fetch(apiUrl,{
       method:'POST',
       headers:{'Content-Type':'application/json'},
@@ -168,19 +170,24 @@ document.addEventListener('DOMContentLoaded',function(){
         date:date,
         comment:comment,
         company:company
-      })
+      }),
+      signal:ctrl?ctrl.signal:undefined
     }).then(function(r){
       return r.json().catch(function(){return {};}).then(function(j){
         if(!r.ok||!j.ok)throw new Error('send failed');
         return j;
       });
     }).then(function(){
+      clearTimeout(timer);
       form.reset();
       setBusy(false);
       showMsg('Спасибо! Заявка отправлена — мы перезвоним вам и всё подтвердим.',false);
     }).catch(function(){
+      clearTimeout(timer);
       setBusy(false);
-      showMsg('Не удалось отправить заявку. Позвоните нам: +7 (8482) 36-25-03 или напишите в Telegram @cheshircafe.',true);
+      var text=lines.join('\\n');
+      if(navigator.clipboard&&navigator.clipboard.writeText){try{navigator.clipboard.writeText(text);}catch(err){}}
+      showMsg('Не удалось отправить заявку автоматически. Текст заявки скопирован — откройте Telegram @cheshircafe и вставьте его. Или позвоните: +7 (8482) 36-25-03.',true);
     });
   });
 });
