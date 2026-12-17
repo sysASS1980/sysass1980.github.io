@@ -68,29 +68,13 @@
           <textarea id="comment" name="comment" rows="3" placeholder="Пожелания, особые просьбы, вопросы"></textarea>
         </div>
 
-        <div class="field">
-          <span class="field-label" id="channelLabel">Куда отправить заявку</span>
-          <div class="channel-row" role="radiogroup" aria-labelledby="channelLabel">
-            <button type="button" class="channel" data-channel="tg" aria-pressed="true" tabindex="0" aria-label="Отправить заявку в Telegram" title="Telegram">
-              <span class="channel-ico tg" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M9.04 15.24 8.9 18.68c.35 0 .5-.15.69-.33l1.66-1.6 3.45 2.53c.63.35 1.08.17 1.25-.58l2.26-10.64c.2-.9-.34-1.26-.94-1.04L3.6 11.3c-.9.36-.89.86-.16 1.08l3.18.99 7.38-4.65c.34-.23.66-.1.4.12l-5.36 4.4z"/></svg>
-              </span>
-              <span class="channel-label">Telegram</span>
-            </button>
-            <button type="button" class="channel" data-channel="vk" aria-pressed="false" tabindex="0" aria-label="Отправить заявку во ВКонтакте" title="ВКонтакте">
-              <span class="channel-ico vk" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M12.8 18.05c-5.6 0-8.8-3.85-8.93-10.25h2.8c.1 4.72 2.18 6.72 3.83 7.13V7.8h2.66v4.07c1.63-.18 3.35-2.03 3.93-4.07h2.63a7.85 7.85 0 0 1-3.6 5.13c1.62.76 2.86 2.74 3.53 5.12h-2.9c-.51-1.6-1.77-2.83-3.59-3v3h-.36z"/></svg>
-              </span>
-              <span class="channel-label">ВКонтакте</span>
-            </button>
-          </div>
-        </div>
+        <div class="form-ok" id="formOk" role="status"></div>
 
-        <div class="form-ok" id="formOk" role="status">Заявка собрана. Откроется выбранный мессенджер — вставьте текст заявки (он уже скопирован в буфер обмена) и отправьте.</div>
+        <div style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden" aria-hidden="true"><label for="company">Компания</label><input type="text" id="company" name="company" tabindex="-1" autocomplete="off"></div>
 
         <button class="btn" type="submit">Отправить заявку</button>
-        <p class="form-note">Отправляя заявку, вы соглашаетесь на обработку персональных данных. Заявка передаётся через выбранный мессенджер (Telegram или ВКонтакте).</p>
-        <div class="form-note" style="margin-top:6px" id="directChannelHint">Быстрая отправка: <a href="https://t.me/cheshircafe" target="_blank" rel="noopener">Telegram</a> · <a href="https://vk.me/checattlt" target="_blank" rel="noopener">ВКонтакте</a></div>
+        <p class="form-note">Отправляя заявку, вы соглашаетесь на обработку персональных данных. Заявка поступает администратору ресторана в Telegram.</p>
+        <div class="form-note" style="margin-top:6px" id="directChannelHint">Не получилось отправить? Позвоните: <a href="tel:+78482362503">+7 (8482) 36-25-03</a> · <a href="https://t.me/cheshircafe" target="_blank" rel="noopener">Telegram</a> · <a href="https://vk.me/checattlt" target="_blank" rel="noopener">ВКонтакте</a></div>
       </form>
     </div>
   </section>
@@ -104,24 +88,39 @@
   </div>
 </footer>
 
+<script src="assets/config.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded',function(){
   var form=document.getElementById('orderForm');
   var ok=document.getElementById('formOk');
-  var channels=Array.prototype.slice.call(document.querySelectorAll('.channel'));
-  var current='tg';
+  var submitBtn=form.querySelector('button[type=submit]');
+  var apiUrl=(window.SITE_CONFIG&&window.SITE_CONFIG.ORDERS_API_URL)||'';
+  var apiReady=apiUrl&&apiUrl.indexOf('http')===0&&apiUrl.indexOf('PASTE')===-1;
 
-  channels.forEach(function(ch){
-    ch.addEventListener('click',function(){
-      current=ch.getAttribute('data-channel');
-      channels.forEach(function(c){c.setAttribute('aria-pressed', c===ch?'true':'false');});
-    });
-    ch.addEventListener('keydown',function(e){
-      var idx=channels.indexOf(ch);
-      if(e.key==='ArrowRight'){e.preventDefault();channels[(idx+1)%channels.length].focus();}
-      else if(e.key==='ArrowLeft'){e.preventDefault();channels[(idx+channels.length-1)%channels.length].focus();}
-    });
-  });
+  function showMsg(text,isError){
+    ok.textContent=text;
+    ok.style.display='block';
+    ok.style.background=isError?'rgba(179,36,60,.22)':'rgba(37,211,102,.15)';
+    ok.style.borderColor=isError?'#b3243c':'#25d366';
+  }
+  function setBusy(busy){
+    submitBtn.disabled=busy;
+    submitBtn.textContent=busy?'Отправляем…':'Отправить заявку';
+  }
+  function fallbackCopy(text){
+    var lines=text.split('\n').join('\r\n');
+    function onCopied(){
+      window.open('https://t.me/cheshircafe','_blank');
+      showMsg('Не удалось отправить заявку автоматически. Мы открыли чат Telegram и скопировали текст заявки в буфер — вставьте его и отправьте. Или позвоните: +7 (8482) 36-25-03.',false);
+      submitBtn.disabled=false;
+      submitBtn.textContent='Отправить заявку';
+    }
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(onCopied).catch(function(){onCopied();});
+    }else{
+      onCopied();
+    }
+  }
 
   form.addEventListener('submit',function(e){
     e.preventDefault();
@@ -133,11 +132,12 @@ document.addEventListener('DOMContentLoaded',function(){
     if(valid&&!phone.value.trim()){phone.setAttribute('aria-invalid','true');phone.focus();valid=false;}
     if(!valid)return;
 
-    var type=document.getElementById('type');
-    var typeLabel=(type.selectedOptions[0]||{}).text||'';
+    var typeSel=document.getElementById('type');
+    var typeLabel=(typeSel.selectedOptions[0]||{}).text||'';
     var guests=document.getElementById('guests').value.trim();
     var date=document.getElementById('date').value.trim();
     var comment=document.getElementById('comment').value.trim();
+    var company=form.elements['company']?form.elements['company'].value:'';
 
     var lines=[
       'Заявка с сайта «Чеширский кот»',
@@ -149,34 +149,39 @@ document.addEventListener('DOMContentLoaded',function(){
     if(date)lines.push('Дата/время: '+date);
     if(comment)lines.push('Комментарий: '+comment);
 
-    var text=lines.join('\n');
-    var url;
-    if(current==='tg'){
-      url='https://t.me/cheshircafe';
-    }else{
-      url='https://vk.me/checattlt';
+    if(!apiReady){
+      fallbackCopy(lines.join('\n'));
+      return;
     }
-    window.open(url,'_blank');
-    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text);}
-    try{document.execCommand('copy');}catch(err){}
-    ok.firstChild.textContent='Заявка собрана. Откроется чат '+(current==='tg'?'Telegram':'ВКонтакте')+' — вставьте туда текст заявки (он скопирован в буфер обмена) и отправьте.';
 
-    ok.style.display='block';
-    form.querySelector('button[type=submit]').disabled=true;
-    var reset=document.createElement('button');
-    reset.type='button';
-    reset.className='btn';
-    reset.textContent='Отправить ещё одну заявку';
-    reset.style.marginTop='4px';
-    reset.addEventListener('click',function(){
+    setBusy(true);
+    ok.style.display='none';
+    fetch(apiUrl,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        name:name.value.trim(),
+        phone:phone.value.trim(),
+        type:typeSel.value,
+        typeLabel:typeLabel,
+        guests:guests,
+        date:date,
+        comment:comment,
+        company:company
+      })
+    }).then(function(r){
+      return r.json().catch(function(){return {};}).then(function(j){
+        if(!r.ok||!j.ok)throw new Error('send failed');
+        return j;
+      });
+    }).then(function(){
       form.reset();
-      ok.style.display='none';
-      form.querySelector('button[type=submit]').disabled=false;
-      channels.forEach(function(c){c.setAttribute('aria-pressed', c===channels[0]?'true':'false');});
-      current='tg';
-      reset.remove();
+      setBusy(false);
+      showMsg('Спасибо! Заявка отправлена — мы перезвоним вам и всё подтвердим.',false);
+    }).catch(function(){
+      setBusy(false);
+      showMsg('Не удалось отправить заявку. Позвоните нам: +7 (8482) 36-25-03 или напишите в Telegram @cheshircafe.',true);
     });
-    form.insertBefore(reset, form.querySelector('.form-note'));
   });
 });
 </script>
