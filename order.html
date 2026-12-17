@@ -149,41 +149,72 @@ document.addEventListener('DOMContentLoaded',function(){
     if(date)lines.push('Дата/время: '+date);
     if(comment)lines.push('Комментарий: '+comment);
 
-    if(!apiReady){
+    var fallback=window.SITE_CONFIG&&window.SITE_CONFIG.ORDERS_GITHUB_FALLBACK;
+    var fallbackReady=!!(fallback&&fallback.token&&fallback.repo&&fallback.token.indexOf('PASTE')===-1);
+
+    if(!apiReady&&!fallbackReady){
       fallbackCopy(lines.join('\n'));
       return;
     }
 
     setBusy(true);
     ok.style.display='none';
-    var ctrl=window.AbortController?new AbortController():null;
-    var timer=setTimeout(function(){if(ctrl){try{ctrl.abort();}catch(err){}}},12000);
-    fetch(apiUrl,{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({
-        name:name.value.trim(),
-        phone:phone.value.trim(),
-        type:typeSel.value,
-        typeLabel:typeLabel,
-        guests:guests,
-        date:date,
-        comment:comment,
-        company:company
-      }),
-      signal:ctrl?ctrl.signal:undefined
-    }).then(function(r){
-      return r.json().catch(function(){return {};}).then(function(j){
-        if(!r.ok||!j.ok)throw new Error('send failed');
-        return j;
+
+    function fetchTimeout(url,opts,ms){
+      return new Promise(function(resolve,reject){
+        var c=window.AbortController?new AbortController():null;
+        var t=setTimeout(function(){if(c){try{c.abort();}catch(e){}}reject(new Error('timeout'));},ms);
+        fetch(url,Object.assign({},opts,{signal:c?c.signal:undefined})).then(function(r){clearTimeout(t);resolve(r);},function(e){clearTimeout(t);reject(e);});
       });
-    }).then(function(){
-      clearTimeout(timer);
+    }
+
+    function sendWorker(){
+      if(!apiReady)return Promise.reject(new Error('no worker'));
+      return fetchTimeout(apiUrl,{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          name:name.value.trim(),
+          phone:phone.value.trim(),
+          type:typeSel.value,
+          typeLabel:typeLabel,
+          guests:guests,
+          date:date,
+          comment:comment,
+          company:company
+        })
+      },4000).then(function(r){
+        return r.json().catch(function(){return {};}).then(function(j){
+          if(!r.ok||!j.ok)throw new Error('worker failed');
+          return j;
+        });
+      });
+    }
+
+    function sendGitHub(){
+      if(!fallbackReady)return Promise.reject(new Error('no fallback'));
+      return fetchTimeout('https://api.github.com/repos/'+fallback.repo+'/issues',{
+        method:'POST',
+        headers:{
+          'Authorization':'Bearer '+fallback.token,
+          'Accept':'application/vnd.github+json',
+          'Content-Type':'application/json'
+        },
+        body:JSON.stringify({
+          title:'Заявка с сайта: '+name.value.trim()+' · '+phone.value.trim(),
+          body:lines.join('\n')
+        })
+      },10000).then(function(r){
+        if(!r.ok)throw new Error('github '+r.status);
+        return r.json();
+      });
+    }
+
+    sendWorker().catch(function(){return sendGitHub();}).then(function(){
       form.reset();
       setBusy(false);
       showMsg('Спасибо! Заявка отправлена — мы перезвоним вам и всё подтвердим.',false);
     }).catch(function(){
-      clearTimeout(timer);
       setBusy(false);
       var text=lines.join('\\n');
       if(navigator.clipboard&&navigator.clipboard.writeText){try{navigator.clipboard.writeText(text);}catch(err){}}
